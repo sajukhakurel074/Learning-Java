@@ -39,6 +39,6 @@ public class ReadDataExample {
                 System.out.println(cell.getCellType());
                 return "";
         }
-        
+
     }
 }
