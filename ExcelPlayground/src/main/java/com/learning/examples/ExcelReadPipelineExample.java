@@ -17,7 +17,7 @@ public class ExcelReadPipelineExample {
             WorkbookContext context = workbookReader.openWorkbook("employees.xlsx");
             try {
                 ExcelService excelService = new ExcelService();
-                List<Map<String, Object>> rows = excelService.parseSheet(context.getSheet(), "B1:D5", true, true);
+                List<Map<String, Object>> rows = excelService.parseSheet(context.getSheet(), "B20:D20", false, true);
                 InfoTableMapper mapper = new InfoTableMapper();
                 JSONObject result = mapper.mapToJson(rows);
                 System.out.println("Excel parsing successful");

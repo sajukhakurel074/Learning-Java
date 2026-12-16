@@ -9,6 +9,7 @@ import org.apache.poi.ss.util.AreaReference;
 //import org.apache.poi.ss.usermodel.Cell;
 
 import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.util.*;
 
 public class ExcelService {
@@ -22,7 +23,26 @@ public class ExcelService {
             throw new IllegalArgumentException("Data range cannot be empty");
         }
 
-        AreaReference area = new AreaReference(dataRange, SpreadsheetVersion.EXCEL2007);
+        AreaReference area;
+        try{
+            area = new AreaReference(dataRange, SpreadsheetVersion.EXCEL2007);
+
+            if(!AreaReference.isContiguous(dataRange)){
+                throw new IllegalArgumentException("Only one continuous Excel range is supported.");
+            }
+        }catch(IllegalArgumentException e){
+            throw new IllegalArgumentException("Invalid Excel range: " + dataRange, e);
+        }
+
+        int firstRow = area.getFirstCell().getRow();
+        int lastRow = area.getLastCell().getRow();
+
+        int firstCol = area.getFirstCell().getCol();
+        int lastCol = area.getLastCell().getCol();
+
+        if(firstRow < 0 || firstCol < 0 || lastRow < firstRow || lastCol < firstCol){
+            throw new IllegalArgumentException("Invalid range between boundries:" + dataRange);
+        }
 
         int startRow = area.getFirstCell().getRow();
         int endRow = area.getLastCell().getRow();
@@ -108,4 +128,52 @@ public class ExcelService {
 //    }
 
     private final CellReader cellReader = new CellReader();
+
+    public void appendRows(String filePath, String sheetName, List<List<Object>> newRows) throws Exception{
+        if (filePath == null || filePath.trim().isEmpty()){
+            throw new IllegalArgumentException("File path cannot be empty!");
+        }
+        if (sheetName == null || sheetName.trim().isEmpty()){
+            throw new IllegalArgumentException("Sheet name cannot be empty!");
+        }
+        if (newRows == null || newRows.isEmpty()){
+            throw new IllegalArgumentException("No Rows provided to append!");
+        }
+        try(
+                FileInputStream fis = new FileInputStream(filePath);
+                Workbook workbook = WorkbookFactory.create(fis)){
+            Sheet sheet = workbook.getSheet(sheetName);
+
+            if(sheet == null){
+                throw new IllegalArgumentException("Sheet not found:" + sheetName);
+            }
+
+            int nextRow = sheet.getPhysicalNumberOfRows() == 0 ? 0 : sheet.getLastRowNum() + 1;
+
+            for (List<Object> rowData : newRows){
+                Row row = sheet.createRow(nextRow++);
+                if(rowData == null){
+                    continue;
+                }
+                for(int c = 0; c < rowData.size(); c++){
+                    Cell cell = row.createCell(c);
+                    Object value = rowData.get(c);
+                    if(value == null){
+                        cell.setBlank();
+                    } else if (value instanceof Number) {
+                        cell.setCellValue(((Number) value).doubleValue());
+                    } else if (value instanceof Boolean) {
+                        cell.setCellValue((Boolean) value);
+                    }else{
+                        cell.setCellValue(value.toString());
+                    }
+                }
+            }
+
+            try(FileOutputStream fos = new FileOutputStream(filePath)){
+                workbook.write(fos);
+            }
+        }
+
+    }
 }
