@@ -3,6 +3,7 @@ import org.apache.poi.ss.usermodel.*;
 
 import org.apache.poi.ss.SpreadsheetVersion;
 import org.apache.poi.ss.util.AreaReference;
+import org.apache.poi.ss.util.CellReference;
 
 //import org.apache.poi.ss.usermodel.Sheet;
 //import org.apache.poi.ss.usermodel.Row;
@@ -250,4 +251,101 @@ public class ExcelService {
         }
 
     }
+    public void modifyCells(String filePath, String sheetName, Map<String, Object> changes) throws Exception{
+        if (filePath == null || filePath.trim().isEmpty()){
+            throw new IllegalArgumentException("File path cannot be empty!");
+        }
+        if (sheetName == null || sheetName.trim().isEmpty()){
+            throw new IllegalArgumentException("Sheet name cannot be empty!");
+        }
+        if (changes == null || changes.isEmpty()){
+            throw new IllegalArgumentException("No cell provided to append!");
+        }
+
+        Map<CellReference, Object> validatedChanges = new LinkedHashMap<>();
+        for (Map.Entry<String, Object> entry : changes.entrySet()) {
+            String reference = entry.getKey();
+            if (reference == null || !reference.matches("\\$?[A-Za-z]{1,3}\\$?[1-9][0-9]*")) {
+                throw new IllegalArgumentException("Invalid cell reference:" + reference);
+            }
+            CellReference cellReference = new CellReference(reference);
+            if (cellReference.getRow() >= 1048576 || cellReference.getCol() >= 16384) {
+                throw new IllegalArgumentException("Cell reference exceeds XLSX limits:" + reference);
+            }
+            validatedChanges.put(cellReference, entry.getValue());
+        }
+
+            try(FileInputStream fis = new FileInputStream(filePath);
+            Workbook workbook = WorkbookFactory.create(fis)){
+                Sheet sheet = workbook.getSheet(sheetName);
+
+                if(sheet == null){
+                    throw new IllegalArgumentException("Sheet not found:" + sheetName);
+                }
+
+                for(Map.Entry<CellReference, Object> entry : validatedChanges.entrySet()){
+                    CellReference reference = entry.getKey();
+                    int rowIndex = reference.getRow();
+                    int columnIndex = reference.getCol();
+
+                    Row row = sheet.getRow(rowIndex);
+
+                    if(row == null){
+                        row = sheet.createRow(rowIndex);
+                    }
+
+                    Cell cell = row.getCell(columnIndex);
+
+                    if(cell == null){
+                        cell = row.createCell(columnIndex);
+                    }
+
+                    Object value = entry.getValue();
+
+                    if(value == null){
+                        cell.setBlank();
+                    } else if (value instanceof Number) {
+                        cell.setCellValue(((Number) value).doubleValue());
+                    } else if (value instanceof Boolean) {
+                        cell.setCellValue((Boolean) value);
+                    }else{
+                        cell.setCellValue(value.toString());
+                    }
+                }
+                try(FileOutputStream fos = new FileOutputStream(filePath)){
+                    workbook.write(fos);
+                }
+            }
+        }
+
+        public void modifyCellsByIndex(String filePath, String sheetName, Map<String, Object> changes) throws Exception{
+        if(changes == null || changes.isEmpty()){
+            throw new IllegalArgumentException("No cell changes provided");
+        }
+        Map<String, Object> convertedChanges = new LinkedHashMap<>();
+        for (Map.Entry<String, Object> entry : changes.entrySet()){
+            String key = entry.getKey();
+            if(key == null || !key.matches("\\d+:\\d+")){
+                throw new IllegalArgumentException("Invalid coordinate:" + key);
+            }
+            String[] parts = key.split(":");
+
+            int columnIndex;
+            int rowIndex;
+
+            try{
+                columnIndex = Integer.parseInt(parts[0]);
+                rowIndex = Integer.parseInt(parts[1]);
+            }catch(NumberFormatException e){
+                throw new IllegalArgumentException("Invalid coordinate:" + key, e);
+            }
+            if(columnIndex >= 16384 || rowIndex >= 1048576){
+                throw new IllegalArgumentException("Coordinate exceeds XLSX limits:" + key);
+            }
+            CellReference reference = new CellReference(rowIndex, columnIndex);
+
+            convertedChanges.put(reference.formatAsString(), entry.getValue());
+        }
+        modifyCells(filePath, sheetName, convertedChanges);
+        }
 }
