@@ -176,4 +176,78 @@ public class ExcelService {
         }
 
     }
+    public void appendColumns(String filePath, String sheetName, Map<String, List<Object>> newColumns)
+            throws Exception{
+        if (filePath == null || filePath.trim().isEmpty()){
+            throw new IllegalArgumentException("File path cannot be empty!");
+        }
+        if (sheetName == null || sheetName.trim().isEmpty()){
+            throw new IllegalArgumentException("Sheet name cannot be empty!");
+        }
+        if (newColumns == null || newColumns.isEmpty()){
+            throw new IllegalArgumentException("No Columns provided to append!");
+        }
+
+        try(
+                FileInputStream fis = new FileInputStream(filePath);
+                Workbook workbook = WorkbookFactory.create(fis)){
+            Sheet sheet = workbook.getSheet(sheetName);
+
+            if(sheet == null){
+                throw new IllegalArgumentException("Sheet not found:" + sheetName);
+            }
+
+            int maxColumn = -1;
+            for(Row row: sheet){
+                int lastCell = row.getLastCellNum();
+                if(lastCell > 0){
+                    maxColumn = Math.max(maxColumn, lastCell - 1);
+                }
+            }
+
+            int startColumn = maxColumn + 1;
+            System.out.println("Last column index:" + maxColumn);
+            System.out.println("appending starts at index:" + startColumn);
+            Row headerRow = sheet.getRow(0);
+            if(headerRow == null){
+                headerRow = sheet.createRow(0);
+            }
+
+            int columnOffset = 0;
+            for(String columnName : newColumns.keySet()){
+                Cell cell = headerRow.createCell(startColumn+columnOffset);
+                cell.setCellValue(columnName);
+                columnOffset++;
+            }
+            columnOffset = 0;
+            for(Map.Entry<String, List<Object>> entry : newColumns.entrySet()){
+                List<Object> values = entry.getValue();
+                if(values != null){
+                    for (int r = 0; r<values.size();r++){
+                        Row row = sheet.getRow(r+1);
+                        if(row == null){
+                            row = sheet.createRow(r+1);
+                        }
+                        Cell cell = row.createCell(startColumn+columnOffset);
+                        Object value = values.get(r);
+                        if(value == null){
+                            cell.setBlank();
+                        } else if (value instanceof Number) {
+                            cell.setCellValue(((Number) value).doubleValue());
+                        }else if (value instanceof Boolean) {
+                            cell.setCellValue(((Boolean) value));
+                        }else{
+                            cell.setCellValue(value.toString());
+                        }
+
+                        }
+                    }
+                columnOffset++;
+                }
+            try(FileOutputStream fos = new FileOutputStream(filePath)) {
+                workbook.write(fos);
+            }
+        }
+
+    }
 }
